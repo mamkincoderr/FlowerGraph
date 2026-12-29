@@ -1,318 +1,307 @@
-import math
+"""Список каналов: цвет, имя, значение под курсором или последнее принятое."""
 
 import numpy as np
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QGridLayout, QLabel,
-    QCheckBox, QDoubleSpinBox, QPushButton, QComboBox,
-    QScrollArea, QFrame, QSizePolicy
-)
-from PySide6.QtCore import Signal, Qt, QPointF, QSize
-from PySide6.QtGui import QPixmap, QColor, QIcon, QPainter, QPen
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QPainter
+from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QListView, QMenu, QStyle, QStyledItemDelegate, QToolButton,
+                               QVBoxLayout, QWidget)
 
-from ui.plot_area import Y_DIV_SEQ, fmt_y_div
+from core import timefmt
+from core.i18n import tr
+from ui.icons import set_icon
+from ui.theme import theme
 
-# Цвет, Канал, галочка, Y/дел, смещение, A, калибровка.
-# Поля имеют фиксированную сетку; у числового смещения нет встроенных стрелок.
-_COLS = (18, 72, 32, 72, 100, 34, 34)
-_ROW_H = 30
+SEARCH_FROM = 9                        # с такого числа каналов нужен поиск
+COL = Qt.ItemDataRole.UserRole
 
 
-def _gear_pixmap(px: int = 15) -> QPixmap:
-    """Чёрная шестерёнка. Символ ⚙ в системном шрифте рисуется бледным кружком."""
-    img = QPixmap(px, px)
-    img.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(img)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    pen = QPen(QColor('#222222'))
-    pen.setWidthF(1.3)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(pen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    c = px / 2.0
-    painter.drawEllipse(QPointF(c, c), px * 0.16, px * 0.16)
-    painter.drawEllipse(QPointF(c, c), px * 0.30, px * 0.30)
-    for i in range(8):
-        a = math.radians(i * 45)
-        painter.drawLine(
-            QPointF(c + math.cos(a) * px * 0.32, c + math.sin(a) * px * 0.32),
-            QPointF(c + math.cos(a) * px * 0.46, c + math.sin(a) * px * 0.46),
-        )
-    painter.end()
-    return img
-
-
-class ChannelRow(QWidget):
-    sig_visibility      = Signal(int, bool)
-    sig_scale           = Signal(int, float)   # idx, y_div (scale multiplier)
-    sig_offset          = Signal(int, float)
-    sig_auto            = Signal(int)
-    sig_calib_requested = Signal(int)          # пользователь нажал ⚙ для канала idx
-
-    def __init__(self, idx: int, name: str, color: str, parent=None):
+class _Model(QAbstractListModel):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self._idx = idx
-        self._unit = ''
-        self._build(name, color)
+        self.channels: list = []
+        self.rows: list[int] = []      # номера каналов, прошедших поиск
+        self.values = None
+        self.physical = False          # значения уже в единицах канала
+        self.decimals: dict = {}
+        self.peaks: dict = {}
 
-    def _build(self, name: str, color: str):
-        self.setObjectName('channelRow')
-        self.setFixedHeight(_ROW_H + 6)
-        row = QGridLayout(self)
-        row.setContentsMargins(8, 3, 8, 3)
-        row.setHorizontalSpacing(5)
-        row.setVerticalSpacing(0)
-        row.setColumnMinimumWidth(0, _COLS[0])
-        row.setColumnMinimumWidth(2, _COLS[2])
-        row.setColumnMinimumWidth(3, _COLS[3])
-        row.setColumnMinimumWidth(4, _COLS[4])
-        row.setColumnMinimumWidth(5, _COLS[5])
-        row.setColumnMinimumWidth(6, _COLS[6])
-        row.setColumnStretch(1, 1)
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.rows)
 
-        swatch = QPixmap(10, 10)
-        swatch.fill(QColor(color))
-        dot = QLabel()
-        dot.setPixmap(swatch)
-        dot.setFixedWidth(_COLS[0])
-        dot.setAlignment(Qt.AlignCenter)
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        c = self.rows[index.row()]
+        if role == COL:
+            return c
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return self.channels[c].name
+        return None
 
-        self._lbl_name = QLabel(name)
-        self._lbl_name.setMinimumWidth(_COLS[1])
-        self._lbl_name.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self._lbl_name.setToolTip(name)
+    def reset(self, channels, text: str):
+        self.beginResetModel()
+        self.channels = channels
+        self.peaks = {}
+        words = text.lower().split()
+        self.rows = [i for i, ch in enumerate(channels) if all(w in f'{ch.name} {ch.unit}'.lower() for w in words)]
+        self.endResetModel()
 
-        self._cb = QCheckBox()
-        self._cb.setChecked(True)
-        self._cb.setFixedWidth(_COLS[2])
-        self._cb.setFixedHeight(_ROW_H)
-        self._cb.setStyleSheet(
-            'QCheckBox { padding-left: 7px; spacing: 0; }'
-            'QCheckBox::indicator { width: 13px; height: 13px; }'
-        )
-        self._cb.setToolTip('Показать или скрыть канал')
-        self._cb.toggled.connect(lambda v: self.sig_visibility.emit(self._idx, v))
+    def value(self, c: int) -> str:
+        if self.values is None or c >= len(self.values):
+            return ''
+        ch = self.channels[c]
+        x = float(self.values[c])
+        if not self.physical:
+            x = ch.a * x + ch.b
+        elif x != x:
+            return ''
+        n = self.decimals.get(c)
+        if n is None and x == x:
+            # Шкалы ещё нет: знаков по наибольшему значению, чтобы число не меняло вид.
+            self.peaks[c] = max(self.peaks.get(c, 0.0), abs(x))
+            n = timefmt.digits_for(self.peaks[c], 5)
+        return timefmt.fmt_num(x) if n is None or n > 9 else timefmt.fmt_fixed(x, n)
 
-        self._cb_ydiv = QComboBox()
-        self._cb_ydiv.setEditable(True)
-        self._cb_ydiv.setMinimumContentsLength(1)
-        self._cb_ydiv.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        for v in Y_DIV_SEQ:
-            self._cb_ydiv.addItem(fmt_y_div(v), v)
-        self._cb_ydiv.setCurrentIndex(Y_DIV_SEQ.index(1.0))
-        self._cb_ydiv.setFixedWidth(_COLS[3])
-        self._cb_ydiv.setFixedHeight(_ROW_H)
-        self._cb_ydiv.setToolTip('Цена деления по Y')
-        edit = self._cb_ydiv.lineEdit()
-        edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        edit.setMinimumWidth(0)
-        self._cb_ydiv.currentIndexChanged.connect(self._on_ydiv_combo)
-        edit.editingFinished.connect(self._on_ydiv_edit)
+    def touch(self):
+        if self.rows:
+            self.dataChanged.emit(self.index(0), self.index(len(self.rows) - 1), [Qt.ItemDataRole.DisplayRole])
 
-        self._sb_offset = QDoubleSpinBox()
-        self._sb_offset.setRange(-1e9, 1e9)
-        self._sb_offset.setSingleStep(0.1)
-        self._sb_offset.setDecimals(3)
-        self._sb_offset.setValue(0.0)
-        self._sb_offset.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
-        self._sb_offset.setFixedWidth(_COLS[4])
-        self._sb_offset.setFixedHeight(_ROW_H)
-        self._sb_offset.setAlignment(Qt.AlignRight)
-        self._sb_offset.setToolTip('Смещение по Y. Значение можно менять клавишами ↑/↓.')
-        self._sb_offset.valueChanged.connect(lambda v: self.sig_offset.emit(self._idx, v))
 
-        btn_auto = QPushButton('A')
-        btn_auto.setFixedWidth(_COLS[5])
-        btn_auto.setFixedHeight(_ROW_H)
-        btn_auto.setStyleSheet('QPushButton { padding: 0; color: #222; }')
-        btn_auto.setToolTip('Вписать канал в текущий экран')
-        btn_auto.clicked.connect(lambda: self.sig_auto.emit(self._idx))
+class _Delegate(QStyledItemDelegate):
+    """Строка списка. Полый кружок — канал скрыт."""
 
-        btn_cal = QPushButton()
-        btn_cal.setIcon(QIcon(_gear_pixmap()))
-        btn_cal.setIconSize(QSize(15, 15))
-        btn_cal.setFixedWidth(_COLS[6])
-        btn_cal.setFixedHeight(_ROW_H)
-        btn_cal.setStyleSheet('QPushButton { padding: 0; }')
-        btn_cal.setToolTip('Калибровка канала')
-        btn_cal.clicked.connect(lambda: self.sig_calib_requested.emit(self._idx))
+    def __init__(self, panel):
+        super().__init__(panel)
+        self._panel = panel
 
-        row.addWidget(dot, 0, 0)
-        row.addWidget(self._lbl_name, 0, 1)
-        row.addWidget(self._cb, 0, 2, alignment=Qt.AlignCenter)
-        row.addWidget(self._cb_ydiv, 0, 3)
-        row.addWidget(self._sb_offset, 0, 4)
-        row.addWidget(btn_auto, 0, 5)
-        row.addWidget(btn_cal, 0, 6)
+    def sizeHint(self, option, index):
+        return QSize(theme.px(180), QFontMetrics(theme.font()).height() + theme.px(12))
 
-    # --- обработчики Y_DIV ---
+    @staticmethod
+    def spot(rect: QRect) -> QRect:
+        """Место кружка, по которому щёлкают."""
+        return QRect(rect.left(), rect.top(), theme.px(32), rect.height())
 
-    def _on_ydiv_combo(self, idx):
-        v = self._cb_ydiv.currentData()
-        if v is not None:
-            self.sig_scale.emit(self._idx, float(v))
+    def paint(self, p: QPainter, option, index):
+        c = theme.c
+        model = index.model()
+        col = index.data(COL)
+        ch = model.channels[col]
+        r = option.rect
+        p.save()
+        if col == self._panel.current:
+            p.fillRect(r, QColor(c.press))
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            p.fillRect(r, QColor(c.hover))
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = theme.channel(ch.color, col)
+        d = theme.px(12)
+        spot = QRectF(r.left() + theme.px(11), r.center().y() - d / 2 + 0.5, d, d)
+        if ch.visible:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(color)
+            p.drawEllipse(spot)
+        else:
+            pen = p.pen()
+            pen.setColor(QColor(c.axis))
+            pen.setWidthF(theme.px(2) * 0.8)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(spot.adjusted(1, 1, -1, -1))
+        left = r.left() + theme.px(32)
+        right = r.right() - theme.px(10)
+        value, unit = model.value(col), ch.unit
+        plain, bold = theme.font(), theme.font(bold=True)
+        fm = QFontMetrics(plain)
+        if value:
+            if unit:
+                w = max(fm.horizontalAdvance(unit), self._panel.unit_width)
+                p.setFont(plain)
+                p.setPen(QColor(c.dim))
+                p.drawText(QRect(right - w, r.top(), w, r.height()), Qt.AlignmentFlag.AlignVCenter, unit)
+            right -= self._panel.unit_width + theme.px(5) if self._panel.unit_width else 0
+            w = QFontMetrics(bold).horizontalAdvance(value)
+            p.setFont(bold)
+            p.setPen(QColor(c.text if ch.visible else c.dim))
+            p.drawText(QRect(right - w, r.top(), w + 2, r.height()), Qt.AlignmentFlag.AlignVCenter, value)
+            right -= w + theme.px(8)
+        p.setFont(plain)
+        p.setPen(QColor(c.text if ch.visible else c.dim))
+        name = fm.elidedText(ch.name, Qt.TextElideMode.ElideRight, right - left)
+        p.drawText(QRect(left, r.top(), right - left, r.height()), Qt.AlignmentFlag.AlignVCenter, name)
+        p.restore()
 
-    def _on_ydiv_edit(self):
-        try:
-            v = float(self._cb_ydiv.currentText().replace(',', '.').replace('k', 'e3').replace('m', 'e-3'))
-            self.sig_scale.emit(self._idx, v)
-        except ValueError:
-            pass
 
-    # --- обновление из кода без эмиссии сигналов ---
+class _List(QListView):
+    spotClicked = Signal(int)
 
-    def set_scale(self, v: float):
-        self._cb_ydiv.blockSignals(True)
-        # Поиск ближайшего в Y_DIV_SEQ
-        try:
-            best = min(range(len(Y_DIV_SEQ)), key=lambda i: abs(Y_DIV_SEQ[i] - v))
-            if abs(Y_DIV_SEQ[best] - v) / max(abs(v), 1e-15) < 0.01:
-                self._cb_ydiv.setCurrentIndex(best)
-            else:
-                self._cb_ydiv.setCurrentText(fmt_y_div(v))
-        except Exception:
-            pass
-        self._cb_ydiv.blockSignals(False)
+    def __init__(self, panel):
+        super().__init__(panel)
+        self._pressed = -1
 
-    def set_offset(self, v: float):
-        self._sb_offset.blockSignals(True)
-        self._sb_offset.setValue(v)
-        self._sb_offset.blockSignals(False)
+    def mousePressEvent(self, e):
+        self._pressed = -1
+        index = self.indexAt(e.position().toPoint())
+        if index.isValid() and e.button() == Qt.MouseButton.LeftButton \
+                and _Delegate.spot(self.visualRect(index)).contains(e.position().toPoint()):
+            self._pressed = index.data(COL)
+            self.spotClicked.emit(self._pressed)
+            return
+        super().mousePressEvent(e)
 
-    def set_visible(self, v: bool):
-        self._cb.blockSignals(True)
-        self._cb.setChecked(v)
-        self._cb.blockSignals(False)
+    def mouseReleaseEvent(self, e):
+        if self._pressed < 0:
+            super().mouseReleaseEvent(e)
 
-    def set_unit(self, unit: str):
-        self._unit = unit
-        base = self._lbl_name.toolTip()
-        name = base.split('\n')[0]
-        if unit:
-            self._lbl_name.setToolTip(f'{name}\n[{unit}]')
-
-    def set_name(self, name: str):
-        self._lbl_name.setText(name)
-        self._lbl_name.setToolTip(name + (f'\n[{self._unit}]' if self._unit else ''))
-
-    def reset(self):
-        self.set_scale(1.0)
-        self.set_offset(0.0)
-        self.set_visible(True)
+    def mouseDoubleClickEvent(self, e):
+        index = self.indexAt(e.position().toPoint())
+        if index.isValid() and _Delegate.spot(self.visualRect(index)).contains(e.position().toPoint()):
+            self.spotClicked.emit(index.data(COL))
+            return
+        super().mouseDoubleClickEvent(e)
 
 
 class ChannelPanel(QWidget):
-    sig_visibility      = Signal(int, bool)
-    sig_scale           = Signal(int, float)
-    sig_offset          = Signal(int, float)
-    sig_auto            = Signal(int)
-    sig_calib_requested = Signal(int)
+    visibilityChanged = Signal()
+    currentChanged = Signal(int)
+    editRequested = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumWidth(sum(_COLS) + 6 * 5 + 16)
-        self.setStyleSheet(
-            'QWidget#channelHeader { background:#f2f5f9; }'
-            'QWidget#channelRow { border-bottom:1px solid #e7ebf0; }'
-            'QWidget#channelRow:hover { background:#f7faff; }'
-        )
-        self._rows: list[ChannelRow] = []
-        self._build_ui()
+        self.current = -1
+        self.unit_width = 0
+        self._model = _Model(self)
+        self._list = _List(self)
+        self._list.setModel(self._model)
+        self._list.setItemDelegate(_Delegate(self))
+        self._list.setMouseTracking(True)
+        self._list.setUniformItemSizes(True)
+        self._list.setSelectionMode(QListView.SelectionMode.NoSelection)
+        self._list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._list.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
+        self._list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._list.clicked.connect(lambda i: self._pick(i.data(COL)))
+        self._list.doubleClicked.connect(lambda i: self.editRequested.emit(i.data(COL)))
+        self._list.spotClicked.connect(self._toggle)
+        self._list.customContextMenuRequested.connect(self._menu)
 
-    def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(2, 4, 2, 2)
-        layout.setSpacing(2)
+        self._search = QLineEdit()
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(lambda _: self._reset())
+        self._all = QToolButton()
+        self._all.clicked.connect(self._toggle_all)
+        self._edit = QToolButton()
+        self._edit.clicked.connect(lambda: self.editRequested.emit(max(self.current, 0)))
+        set_icon(self._edit, 'settings', 'dim', 20)
+        top = QHBoxLayout()
+        top.setContentsMargins(8, 6, 6, 6)
+        top.setSpacing(4)
+        top.addWidget(self._search, 1)
+        top.addStretch(0)
+        top.addWidget(self._all)
+        top.addWidget(self._edit)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addLayout(top)
+        box.addWidget(self._list, 1)
+        self.retranslate()
+        theme.changed.connect(self._restyle)
 
-        # Заголовок столбцов — те же ширины и тот же правый зазор, что у строк.
-        self._hdr = QWidget()
-        self._hdr.setObjectName('channelHeader')
-        self._hdr.setFixedHeight(_ROW_H + 6)
-        self._hdr.setAutoFillBackground(True)
-        self._hrow = QGridLayout(self._hdr)
-        self._hrow.setContentsMargins(8, 3, 8, 3)
-        self._hrow.setHorizontalSpacing(5)
-        self._hrow.setVerticalSpacing(0)
-        self._hrow.setColumnMinimumWidth(0, _COLS[0])
-        self._hrow.setColumnMinimumWidth(2, _COLS[2])
-        self._hrow.setColumnMinimumWidth(3, _COLS[3])
-        self._hrow.setColumnMinimumWidth(4, _COLS[4])
-        self._hrow.setColumnMinimumWidth(5, _COLS[5])
-        self._hrow.setColumnMinimumWidth(6, _COLS[6])
-        self._hrow.setColumnStretch(1, 1)
-        headers = ('', 'Канал', 'Вкл.', 'Y/дел', 'Смещение', 'Авто', '⚙')
-        aligns = (
-            Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter, Qt.AlignCenter,
-            Qt.AlignRight | Qt.AlignVCenter, Qt.AlignRight | Qt.AlignVCenter,
-            Qt.AlignCenter, Qt.AlignCenter,
-        )
-        for col, (txt, width, align) in enumerate(zip(headers, _COLS, aligns)):
-            label = QLabel(txt)
-            if col == 1:
-                label.setMinimumWidth(width)
-                label.setSizePolicy(
-                    QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
-                )
-            elif col != 4:
-                label.setFixedWidth(width)
-            label.setAlignment(align)
-            if col == 3:
-                label.setContentsMargins(0, 0, 20, 0)
-            if col == 6:
-                label.setPixmap(_gear_pixmap(13))
-                label.setText('')
-            self._hrow.addWidget(label, 0, col)
-        layout.addWidget(self._hdr)
+    def retranslate(self):
+        self._search.setPlaceholderText(tr('Найти канал'))
+        self._edit.setToolTip(tr('Имена, единицы, калибровка'))
+        self._update_all()
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
-        sep.setStyleSheet('color: #cccccc;')
-        layout.addWidget(sep)
+    def _restyle(self):
+        self._measure()
+        self._list.doItemsLayout()
 
-        self._scroll = QScrollArea()
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.verticalScrollBar().rangeChanged.connect(self._sync_header_scrollbar)
-        layout.addWidget(self._scroll)
+    def set_channels(self, channels):
+        """channels — список записи; его свойства меняются здесь же."""
+        self._model.values = None
+        self._model.decimals = {}
+        self._search.blockSignals(True)
+        self._search.clear()
+        self._search.blockSignals(False)
+        self._search.setVisible(len(channels) >= SEARCH_FROM)
+        self.current = -1
+        self._model.channels = channels
+        self._reset()
 
-    def setup(self, names: list[str], colors: list[str]):
-        container = QWidget()
-        vl = QVBoxLayout(container)
-        vl.setContentsMargins(0, 0, 0, 0)
-        vl.setSpacing(0)
-        self._rows.clear()
+    def refresh(self):
+        self._reset()
 
-        for i, (name, color) in enumerate(zip(names, colors)):
-            row = ChannelRow(i, name, color)
-            row.sig_visibility.connect(self.sig_visibility)
-            row.sig_scale.connect(self.sig_scale)
-            row.sig_offset.connect(self.sig_offset)
-            row.sig_auto.connect(self.sig_auto)
-            row.sig_calib_requested.connect(self.sig_calib_requested)
-            vl.addWidget(row)
-            self._rows.append(row)
+    def _reset(self):
+        self._model.reset(self._model.channels, self._search.text())
+        self._measure()
+        self._update_all()
 
-        vl.addStretch()
-        self._scroll.setWidget(container)
-        self._sync_header_scrollbar()
+    def _measure(self):
+        fm = QFontMetrics(theme.font())
+        self.unit_width = max((fm.horizontalAdvance(c.unit) for c in self._model.channels), default=0)
 
-    def _sync_header_scrollbar(self, *_):
-        """Полоса прокрутки сужает строки. Шапка получает тот же правый отступ."""
-        sb = self._scroll.verticalScrollBar()
-        gap = sb.sizeHint().width() if sb.maximum() > sb.minimum() else 0
-        self._hrow.setContentsMargins(8, 3, 8 + gap, 3)
+    def set_values(self, values, decimals: dict | None = None, physical: bool = False):
+        """Значения всех каналов: принятые или, если physical, уже пересчитанные. None — убрать."""
+        if values is None and self._model.values is None:
+            return
+        self._model.physical = physical
+        self._model.values = None if values is None else np.asarray(values, np.float64)
+        if decimals is not None:
+            self._model.decimals = decimals
+        self._model.touch()
 
-    def update_scale_offset(self, idx: int, scale: float, offset: float):
-        if 0 <= idx < len(self._rows):
-            self._rows[idx].set_scale(scale)
-            self._rows[idx].set_offset(offset)
+    def set_current(self, col: int):
+        self.current = col
+        self._list.viewport().update()
+        if col in self._model.rows:
+            self._list.scrollTo(self._model.index(self._model.rows.index(col)))
 
-    def update_unit(self, idx: int, unit: str):
-        if 0 <= idx < len(self._rows):
-            self._rows[idx].set_unit(unit)
+    # -- действия ----------------------------------------------------------------
 
-    def update_name(self, idx: int, name: str):
-        if 0 <= idx < len(self._rows):
-            self._rows[idx].set_name(name)
+    def _pick(self, col: int):
+        self.set_current(-1 if col == self.current else col)
+        self.currentChanged.emit(self.current)
+
+    def _toggle(self, col: int):
+        ch = self._model.channels[col]
+        ch.visible = not ch.visible
+        self._changed()
+
+    def _show(self, cols, visible: bool):
+        for c in cols:
+            self._model.channels[c].visible = visible
+        self._changed()
+
+    def _toggle_all(self):
+        rows = self._model.rows
+        self._show(rows, not all(self._model.channels[c].visible for c in rows))
+
+    def _changed(self):
+        self._list.viewport().update()
+        self._update_all()
+        self.visibilityChanged.emit()
+
+    def _update_all(self):
+        rows = self._model.rows
+        full = bool(rows) and all(self._model.channels[c].visible for c in rows)
+        set_icon(self._all, 'hide' if full else 'show', 'dim', 20)
+        self._all.setToolTip(tr('Скрыть все') if full else tr('Показать все'))
+        self._all.setEnabled(bool(rows))
+
+    def _menu(self, pos):
+        index = self._list.indexAt(pos)
+        if not index.isValid():
+            return
+        col = index.data(COL)
+        menu = QMenu(self)
+        menu.addAction(tr('Оставить только этот'), lambda: self._only(col))
+        menu.addAction(tr('Показать все'), lambda: self._show(range(len(self._model.channels)), True))
+        menu.addSeparator()
+        menu.addAction(tr('Имя, единица, калибровка…'), lambda: self.editRequested.emit(col))
+        menu.exec(self._list.viewport().mapToGlobal(pos))
+
+    def _only(self, col: int):
+        for i, ch in enumerate(self._model.channels):
+            ch.visible = i == col
+        self._changed()

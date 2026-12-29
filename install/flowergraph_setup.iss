@@ -1,12 +1,13 @@
-; Inno Setup script — FlowerGraph Installer
-; Компилируется: "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" flowergraph_setup.iss
+; Установщик FlowerGraph. Собирает install\build.bat, версию передаёт он же: /DAppVersion=0.8.0.0
 
 #define AppName      "FlowerGraph"
-#define AppVersion   "0.7.6.0"
+#ifndef AppVersion
+  #define AppVersion "0.8.0.0"
+#endif
 #define AppPublisher "FlowerGraph"
 #define AppURL       ""
 #define AppExeName   "FlowerGraph.exe"
-#define DistDir      "..\dist\FlowerGraph"
+#define DistDir      "..\dist\v" + AppVersion + "\FlowerGraph"
 
 [Setup]
 AppId={{A7C3F2E1-8D4B-4F9A-B2C6-3E5D7F8A9B0C}}
@@ -20,7 +21,7 @@ AppUpdatesURL={#AppURL}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 AllowNoIcons=yes
-OutputDir=..\..\install
+OutputDir=..\dist\v{#AppVersion}
 OutputBaseFilename=FlowerGraph_Setup_{#AppVersion}
 Compression=lzma/ultra64
 SolidCompression=yes

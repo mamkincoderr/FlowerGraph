@@ -1,110 +1,38 @@
-"""Простая система локализации RU/EN."""
+"""Язык интерфейса. Ключ — русская строка, для английского есть словарь."""
 
-_LANG = 'ru'
+import locale
 
-_STRINGS = {
-    'ru': {
-        'app_name': 'FlowerGraph',
-        'menu_file': 'Файл',
-        'menu_edit': 'Правка',
-        'menu_view': 'Вид',
-        'menu_record': 'Запись',
-        'menu_block': 'Блок',
-        'menu_help': 'Справка',
-        'menu_tools': 'Инструменты',
-        'new': 'Новый',
-        'open': 'Открыть…',
-        'save': 'Сохранить',
-        'save_as': 'Сохранить как…',
-        'import': 'Импорт',
-        'export': 'Экспорт',
-        'recent': 'Последние файлы',
-        'quit': 'Выход',
-        'start': '▶ Старт',
-        'stop': '■ Стоп',
-        'mark': '◆ Метка',
-        'follow': '⟳ Следить',
-        'auto_y': '↕ Авто Y',
-        'markers': 'M1|M2',
-        'source': 'Источник',
-        'no_source': 'Источник: нет',
-        'errors': 'Ошибок',
-        'recording': '⏺ ЗАПИСЬ',
-        'stats_title': 'Статистика фрагмента',
-        'channels_title': 'Каналы',
-        'blocks_title': 'Блоки данных',
-        'no_selection': 'Нет выделения',
-        'block_label': 'Блок',
-        'language': 'Язык',
-        'lang_ru': 'Русский',
-        'lang_en': 'English',
-        'export_pgc': 'Экспорт в .pgc…',
-        'export_csv': 'Данные блока в CSV/TXT…',
-        'export_png': 'График в PNG…',
-        'import_pgc': 'Файл .pgc…',
-        'about': 'О программе',
-        'settings': 'Настройки',
-        'pkt_per_sec': 'пак/с',
-    },
-    'en': {
-        'app_name': 'FlowerGraph',
-        'menu_file': 'File',
-        'menu_edit': 'Edit',
-        'menu_view': 'View',
-        'menu_record': 'Record',
-        'menu_block': 'Block',
-        'menu_help': 'Help',
-        'menu_tools': 'Tools',
-        'new': 'New',
-        'open': 'Open…',
-        'save': 'Save',
-        'save_as': 'Save As…',
-        'import': 'Import',
-        'export': 'Export',
-        'recent': 'Recent Files',
-        'quit': 'Exit',
-        'start': '▶ Start',
-        'stop': '■ Stop',
-        'mark': '◆ Mark',
-        'follow': '⟳ Follow',
-        'auto_y': '↕ Auto Y',
-        'markers': 'M1|M2',
-        'source': 'Source',
-        'no_source': 'Source: none',
-        'errors': 'Errors',
-        'recording': '⏺ RECORDING',
-        'stats_title': 'Fragment Statistics',
-        'channels_title': 'Channels',
-        'blocks_title': 'Data Blocks',
-        'no_selection': 'No selection',
-        'block_label': 'Block',
-        'language': 'Language',
-        'lang_ru': 'Russian',
-        'lang_en': 'English',
-        'export_pgc': 'Export to .pgc…',
-        'export_csv': 'Block Data as CSV/TXT…',
-        'export_png': 'Plot as PNG…',
-        'import_pgc': '.pgc file…',
-        'about': 'About',
-        'settings': 'Settings',
-        'pkt_per_sec': 'pkt/s',
-    },
-}
+from core.lang_en import EN
+
+_lang = 'ru'
 
 
-def tr(key: str) -> str:
-    return _STRINGS.get(_LANG, _STRINGS['ru']).get(key, key)
+def tr(text: str, kind: str = '') -> str:
+    """kind — уточнение для словаря, когда одно русское слово переводится по-разному."""
+    return EN.get(f'{text}|{kind}' if kind else text, text) if _lang == 'en' else text
+
+
+def count(n: int, ru: str, en: str) -> str:
+    """Число со словом: count(3, 'канал|канала|каналов', 'channel|channels')."""
+    if _lang == 'en':
+        one, many = en.split('|')
+        return f'{n} {one if n == 1 else many}'
+    one, few, many = ru.split('|')
+    if n % 10 == 1 and n % 100 != 11:
+        return f'{n} {one}'
+    return f'{n} {few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many}'
 
 
 def set_lang(lang: str):
-    global _LANG
-    if lang in _STRINGS:
-        _LANG = lang
+    global _lang
+    _lang = 'en' if lang == 'en' else 'ru'
 
 
 def get_lang() -> str:
-    return _LANG
+    return _lang
 
 
-def available_langs() -> list[str]:
-    return list(_STRINGS.keys())
+def system_lang() -> str:
+    """Язык по системе: славянские — русский, остальные — английский."""
+    code = (locale.getlocale()[0] or '').lower()
+    return 'ru' if code[:2] in ('ru', 'uk', 'be') or code.startswith(('russian', 'ukrainian', 'belarusian')) else 'en'

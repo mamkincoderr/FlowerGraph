@@ -23,7 +23,7 @@ def save_calibration(path: str | Path,
                      offsets: list[float]) -> None:
     """Сохранить калибровку в текстовый .cal файл."""
     path = Path(path)
-    cfg = configparser.ConfigParser()
+    cfg = configparser.ConfigParser(interpolation=None)      # иначе единица «%» — ошибка
     for i in range(len(names)):
         sec = f'Channel_{i}'
         cfg[sec] = {
@@ -45,7 +45,7 @@ def load_calibration(path: str | Path) -> list[dict]:
     path = Path(path)
     if not path.exists():
         return []
-    cfg = configparser.ConfigParser()
+    cfg = configparser.ConfigParser(interpolation=None)
     try:
         cfg.read(path, encoding='utf-8')
     except Exception:
