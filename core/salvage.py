@@ -45,7 +45,11 @@ def salvage(path, progress=lambda share: True) -> int:
         while bad.exists():
             i += 1
             bad = path.with_name(f'{path.name}.bad{i}')
-        path.rename(bad)
+        try:
+            path.rename(bad)
+        except OSError:                # открыт в другом окне: попробуем в другой раз
+            delete_file(fresh)
+            raise
         for old, new in zip(side_files(path), side_files(bad)):       # чужой журнал испортил бы новый файл
             if old.exists():
                 old.rename(new)

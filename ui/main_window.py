@@ -37,7 +37,7 @@ from ui.widgets import Banner, FieldPopup, SideSplit, Spring, ask, dim, tell
 log = logging.getLogger(__name__)
 
 APP_NAME = 'FlowerGraph'
-APP_VERSION = '0.8.0.0'
+APP_VERSION = '0.8.0.1'
 
 WIDTHS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 60, 300, 600, 1800, 3600, 21600, 86400)
 SMOOTH = (0.0, 0.02, 0.1, 1.0, 10.0, 60.0)

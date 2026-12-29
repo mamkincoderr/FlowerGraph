@@ -8,7 +8,7 @@ from unittest import mock
 import numpy as np
 
 from core import fgdfile, recorder
-from core.fgdfile import Channel, FgdError, Mark, PartWriter
+from core.fgdfile import CHUNK, Channel, FgdError, Mark, PartWriter, recover
 from core.recorder import Averager, RecordOptions, Recorder
 from core.recording import Recording, open_recording
 from tests.test_storage import Dir, signal
@@ -156,6 +156,25 @@ class RecorderTest(Dir):
             r.stop()
         self.assertTrue(failed)
         self.assertEqual(len(self.check(r, t, v).parts), 2)
+
+    def test_file_closed_by_another_program(self):
+        """Другая программа закрыла файл посреди записи: дальше новый файл, без потерь, повторов и спрятанных отсчётов."""
+        for first in (CHUNK + 900, CHUNK):       # с начатым куском и ровно на границе
+            with self.subTest(first=first):
+                t, v = signal(30000)
+                r = Recorder(channels(), RecordOptions(self.dir / str(first)), start=0)
+                r.feed(t[:first], v[:, :first].T)
+                time.sleep(1.2)
+                self.assertEqual(recover(r.recording.parts[0].path), first)
+                with self.assertLogs('core.recorder', 'ERROR'):
+                    for i in range(first, t.size, 3000):
+                        r.feed(t[i:i + 3000], v[:, i:i + 3000].T)
+                        time.sleep(0.2)
+                    time.sleep(1.0)
+                self.assertEqual(r.status().error, '')
+                r.stop()
+                rec = self.check(r, t, v)
+                self.assertEqual([p.state.rows for p in rec.parts], [first, t.size - first])
 
     def test_first_commit_fails(self):
         t, v = signal(9000)

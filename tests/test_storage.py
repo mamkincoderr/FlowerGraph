@@ -156,6 +156,16 @@ class Storage(Dir):
             n = b.bins(level)
             np.testing.assert_array_equal(a.read_bins(level, 0, n, range(3))[2], b.read_bins(level, 0, n, range(3))[2])
 
+    def test_only_one_program_closes_a_file(self):
+        t, v = signal(CHUNK + 700)
+        path = self.dir / 'a.fgd'
+        write(path, t, v, finish=False, commit=1).abandon()
+        late = PartWriter.resume(path)
+        self.assertEqual([recover(path), recover(path)], [t.size, t.size])
+        self.assertRaises(FgdError, late.finish)
+        late.abandon()
+        self.assertEqual(self.open(path).rows, t.size)
+
     def test_unsaved_rows_can_move(self):
         t, v = signal(CHUNK * 2 + 900)
         w = PartWriter(self.dir / 'a.fgd', [Channel(str(i)) for i in range(3)], {'recording_id': 'r'})

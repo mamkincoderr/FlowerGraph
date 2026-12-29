@@ -114,6 +114,7 @@ EN = {
     'файл повреждён': 'the file is damaged',
     'файл не найден': 'the file is not found',
     'файл занят другой программой': 'the file is in use by another program',
+    'файл изменила другая программа': 'the file was changed by another program',
     'нет доступа': 'access denied',
     'на диске нет места': 'the disk is full',
     'диск не отвечает': 'the disk does not respond',

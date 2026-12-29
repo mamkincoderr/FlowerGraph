@@ -69,22 +69,21 @@ class BusyMark:
         self._file = f
         return True
 
-    def free(self):
+    def free(self, forget: bool = True):
         if self._file is not None:
             self._file.close()
             self._file = None
-            try:
-                self._path.unlink()
-            except OSError:
-                pass
+            if forget:
+                try:
+                    self._path.unlink()
+                except OSError:
+                    pass
 
-
-def is_busy(name: str) -> bool:
-    """Идёт ли запись с этим именем в другом окне программы."""
-    if not name or not (local_dir('busy') / f'{name}.lock').exists():
-        return False
-    mark = BusyMark(name)
-    if mark.take():
-        mark.free()
-        return False
-    return True
+    def busy(self) -> bool | None:
+        """Идёт ли эта запись в другом окне программы. None — метки нет: запись начали не здесь."""
+        if not self._path.exists():
+            return None
+        if self.take():
+            self.free(forget=False)    # оборванную запись ещё предстоит восстановить
+            return False
+        return True

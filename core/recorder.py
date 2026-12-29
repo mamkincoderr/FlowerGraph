@@ -359,7 +359,7 @@ class Recorder:
             if self._writer.dirty:
                 self._writer.commit()
             self._error = ''
-        except (sqlite3.Error, OSError) as e:
+        except (sqlite3.Error, OSError, FgdError) as e:
             self._fail(e)
 
     def _new_part(self, folder: Path) -> PartWriter:
@@ -467,7 +467,7 @@ class Recorder:
                 writer = self._writer
                 try:
                     writer.finish({'reason': self.reason} if self.reason else None)
-                except (sqlite3.Error, OSError) as e:
+                except (sqlite3.Error, OSError, FgdError) as e:
                     self._fail(e)
                     if self._writer is not None:
                         self._writer.finish()

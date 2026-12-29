@@ -274,6 +274,16 @@ def _connect_write(path, durable: bool = True) -> sqlite3.Connection:
     return con
 
 
+def _close_clean(con):
+    """Закрыть подключение так, чтобы остался один .fgd без журнала рядом."""
+    try:
+        con.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
+        con.execute('PRAGMA journal_mode=DELETE').fetchone()
+    except sqlite3.Error:
+        pass                           # закрытие последнего подключения само приберёт журнал
+    con.close()
+
+
 class _Transaction:
     def __init__(self, con):
         self._con = con
@@ -922,6 +932,9 @@ class PartWriter:
             edits, self._edits = self._edits, []
         try:
             with _Transaction(self._con) as con:
+                closed, kept = con.execute("SELECT (SELECT value FROM meta WHERE key='closed'), total(rows) FROM tail").fetchone()
+                if closed != 'false' or kept != self._saved:
+                    raise FgdError(tr('файл изменила другая программа'))
                 for i, block in tail.ready.items():
                     con.execute('INSERT INTO chunk VALUES(?,?,?,?,?)',
                                 (i, block.n, float(block.time()[0]), float(block.time()[-1]), block.encode()))
@@ -980,12 +993,7 @@ class PartWriter:
         part.meta.update(meta or {}, closed=True)
         with part._lock:
             part.release()
-            try:
-                self._con.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
-                self._con.execute('PRAGMA journal_mode=DELETE').fetchone()
-            except sqlite3.Error:
-                pass                   # закрытие последнего подключения само приберёт журнал
-            self._con.close()
+            _close_clean(self._con)
             tail = self._tail
             n = tail.index + (1 if tail.n else 0)
             t0, t1 = tail.t0[:tail.index].tolist(), tail.t1[:tail.index].tolist()
@@ -1043,7 +1051,16 @@ def _try_delete(path):
 
 def recover(path) -> int:
     """Закрыть файл, оставшийся после сбоя. Возвращает число отсчётов."""
+    part = Part.open(path)
+    part.close()
+    if part.closed:                    # успела другая программа
+        _close_clean(_connect_write(path))
+        return part.state.rows
     writer = PartWriter.resume(path)
     rows = writer.rows
-    writer.finish({'recovered': True})
+    try:
+        writer.finish({'recovered': True})
+    except BaseException:
+        writer.abandon()
+        raise
     return rows

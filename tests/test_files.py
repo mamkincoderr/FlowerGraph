@@ -1,7 +1,9 @@
 """Старые файлы, экспорт и список записей."""
 
 import os
+import sqlite3
 import struct
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,7 +12,7 @@ import numpy as np
 
 from core import export, legacy, library, places
 from core.export import CsvOptions
-from core.fgdfile import CHUNK, Channel, Mark, PartWriter
+from core.fgdfile import CHUNK, Block, Channel, Mark, PartWriter, _put_meta
 from core.recorder import RecordOptions, Recorder
 from core.recording import Recording
 from tests.test_storage import Dir, signal, write
@@ -227,7 +229,6 @@ class Library(Files):
         self._open.append(rec.recording)
         live = Recorder([Channel('x', 'x')], RecordOptions(self.out), start=2000.0)
         live.feed(t[:10], v[:1, :10].T)
-        import time
         time.sleep(0.2)
         items = library.scan(self.out)
         self.assertEqual([(i.start, len(i.paths), i.closed, i.busy) for i in items],
@@ -238,6 +239,55 @@ class Library(Files):
         live.stop()
         self._open.append(live.recording)
         self.assertTrue(all(i.closed for i in library.scan(self.out)))
+
+    def test_live_recording_of_another_user(self):
+        """Меток чужого пользователя не видно, но идущая запись отмечается и в самом файле."""
+        t, v = signal(20000)
+        rec = Recorder([Channel(str(i), f'CH{i}') for i in range(3)], RecordOptions(self.out), start=1000.0)
+        rec.feed(t[:9000], v[:, :9000].T)
+        time.sleep(1.2)
+        other = str(self.dir / 'other')
+        with mock.patch.dict(os.environ, {'LOCALAPPDATA': other, 'XDG_CACHE_HOME': other}):
+            self.assertEqual(library.recover_all(self.out), [])
+            self.assertTrue(library.scan(self.out)[0].busy)
+        rec.feed(t[9000:], v[:, 9000:].T)
+        rec.stop()
+        self._open.append(rec.recording)
+        self.assertEqual([p.state.rows for p in rec.recording.parts], [20000])
+
+    def test_quick_restart_after_a_crash(self):
+        """Программа упала и сразу запущена снова: список записей не мешает восстановлению."""
+        t, v = signal(3000)
+        rec = Recorder([Channel(str(i), f'CH{i}') for i in range(3)], RecordOptions(self.out), start=1000.0)
+        rec.feed(t, v.T)
+        time.sleep(1.2)
+        rec._writer.abandon()                    # как при сбое: файл не закрыт, метка осталась, но свободна
+        rec._writer = None
+        rec._busy._file.close()
+        self.assertFalse(library.scan(self.out)[0].busy)
+        self.assertEqual([n for _, n in library.recover_all(self.out)], [3000])
+        self.assertEqual(list(places.local_dir('busy').iterdir()), [])
+        rec.stop()
+
+    def test_closed_file_with_a_tail(self):
+        """Так 0.8.0.0 оставляла файл, который посреди записи закрыла другая программа: конец в нём не показывался."""
+        t, v = signal(CHUNK + 5000)
+        path, a = self.out / 'a.fgd', CHUNK + 300
+        write(path, t[:a], v[:, :a])
+        con = sqlite3.connect(path)
+        for i in range(a, t.size, 100):
+            con.execute('INSERT INTO tail(rows, data) VALUES(?,?)', (100, Block(100, [t[i:i + 100]], v[None, :, i:i + 100]).encode()))
+        con.commit()
+        con.close()
+        live = write(self.out / 'a_02.fgd', t + 100, v, finish=False)
+        live.post(lambda con: _put_meta(con, {'heartbeat': time.time()}))
+        live.commit()
+        self.assertEqual(library.recover_all(self.out), [])          # запись ещё идёт, её части не трогаются
+        live.finish()
+        self.assertEqual([(p.name, n) for p, n in library.recover_all(self.out)], [('a.fgd', t.size)])
+        view = self.open(path).views()[0]
+        np.testing.assert_array_equal(view.read_rows(0, t.size, range(3))[1][0], v)
+        self.assertEqual(library.recover_all(self.out), [])
 
     def test_scan_takes_files_from_elsewhere(self):
         t, v = signal(3000)
@@ -286,7 +336,7 @@ class Library(Files):
 
     def test_places(self):
         self.assertTrue(places.recordings_dir().name == 'FlowerGraph')
-        self.assertFalse(places.is_busy('нет такой'))
+        self.assertIsNone(places.BusyMark('нет такой').busy())
 
 
 if __name__ == '__main__':

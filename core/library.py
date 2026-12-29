@@ -11,8 +11,9 @@ from pathlib import Path
 
 from core.fgdfile import EXT, FgdError, _connect_read, is_v2, recover, side_files
 from core.legacy import is_old
-from core.places import is_busy
+from core.places import BusyMark
 from core.recording import _PART_NAME
+from core.salvage import salvage
 
 log = logging.getLogger(__name__)
 
@@ -46,15 +47,16 @@ def _describe(path: Path) -> dict | None:
             meta = {k: json.loads(v) for k, v in con.execute('SELECT key, value FROM meta')}
             names = [n for n, in con.execute('SELECT name FROM channel ORDER BY idx')]
             t0, t1 = con.execute('SELECT min(t0), max(t1) FROM chunk').fetchone()
+            tail = con.execute('SELECT EXISTS(SELECT 1 FROM tail)').fetchone()[0]
         finally:
             con.close()
         source = meta.get('source') or {}
         info = dict(id=meta.get('recording_id', str(path)), part=meta.get('part', 1), start=meta.get('start', 0.0),
                     t0=t0 or 0.0, t1=t1 or 0.0, channels=names, source=source.get('name', ''),
-                    note=meta.get('note', ''), closed=bool(meta.get('closed')), old=False)
+                    note=meta.get('note', ''), closed=bool(meta.get('closed')), tail=bool(tail), old=False)
     elif path.suffix.lower() != EXT or is_old(path):
         info = dict(id=str(path), part=1, start=st.st_mtime, t0=0.0, t1=0.0, channels=[], source='', note='',
-                    closed=True, old=True)
+                    closed=True, tail=False, old=True)
     else:
         return None
     if info['closed']:
@@ -96,7 +98,7 @@ def scan(folder, also=()) -> list[Item]:
         closed = all(f[1]['closed'] for f in files)
         items.append(Item(stem if len(files) == 1 else _PART_NAME.match(stem)['base'], [f[0] for f in files],
                           first['start'], files[-1][1]['t1'] - first['t0'], size, first['channels'], first['source'],
-                          first['note'], first['old'], closed, not closed and is_busy(rid)))
+                          first['note'], first['old'], closed, not closed and _alive(files[-1][0], rid)))
     return sorted(items, key=lambda i: i.start, reverse=True)
 
 
@@ -123,30 +125,41 @@ def rename(item: Item, name: str):
 
 def recover_all(folder) -> list[tuple[Path, int]]:
     """Закрыть записи, оборванные сбоем. Те, что пишутся сейчас, не трогаются."""
-    out = []
+    found, alive, out = [], set(), []
     for path in _files(folder):
         try:
-            if not is_v2(path):
+            info = _describe(path) if is_v2(path) else None
+            if info is None or info['closed'] and not info['tail']:
                 continue
-            info = _describe(path)
-            if info is None or info['closed'] or _alive(path, info['id']):
-                continue
-            out.append((path, recover(path)))
+            found.append((path, info))
+            if not info['closed'] and _alive(path, info['id']):
+                alive.add(info['id'])
+        except Exception as e:
+            log.warning('не прочитан %s: %s', path, e)
+    for path, info in found:
+        if info['id'] in alive:
+            continue
+        try:
+            # Закрыт, но с хвостом: так 0.8.0.0 оставляла файл, который посреди записи закрыла другая программа.
+            out.append((path, salvage(path) if info['closed'] else recover(path)))
         except Exception as e:
             log.warning('не удалось восстановить %s: %s', path, e)
+    for rid in {info['id'] for _, info in found} - alive:
+        mark = BusyMark(rid)
+        if mark.take():
+            mark.free()
     return out
 
 
 def _alive(path: Path, rid: str) -> bool:
-    if is_busy(rid):
-        return True
-    # Общая папка: другой компьютер отмечается в самом файле раз в несколько секунд.
+    """Пишется ли запись сейчас: здесь, на другом компьютере или под другим пользователем."""
+    busy = BusyMark(rid).busy()
+    if busy is not None:
+        return busy
+    # Метки нет, начали не здесь. Пишущая программа раз в несколько секунд отмечается в самом файле.
     con = _connect_read(path)
     try:
-        row = con.execute("SELECT value FROM meta WHERE key='heartbeat'").fetchone()
-        host = con.execute("SELECT value FROM meta WHERE key='host'").fetchone()
+        times = con.execute("SELECT value FROM meta WHERE key IN ('heartbeat', 'created')").fetchall()
     finally:
         con.close()
-    import platform
-    same = host is not None and json.loads(host[0]) == platform.node()
-    return not same and row is not None and abs(time.time() - json.loads(row[0])) < 30
+    return any(abs(time.time() - json.loads(t)) < 30 for t, in times)
