@@ -4,6 +4,7 @@
 поэтому занятое или свёрнутое окно на запись не влияет.
 """
 
+import collections
 import copy
 import logging
 import queue
@@ -112,6 +113,29 @@ class _Outlet:
 
     def qsize(self):
         return 0
+
+
+class Tap:
+    """Кадры COM-порта такими, какими пришли, ещё до разбора: их показывает проверка источника."""
+
+    def __init__(self):
+        self.bodies = collections.deque(maxlen=32)
+        self.tail = b''                          # последние байты, в которых нет конца кадра
+
+    def attach(self, source):
+        name = '_parse_line' if hasattr(source, '_parse_line') else '_parse_packet'
+        parse, feed = getattr(source, name), source._process_buf
+
+        def take(body):
+            self.bodies.append(body)
+            parse(body)
+
+        def look(buf):
+            feed(buf)
+            self.tail = bytes(buf[-32:]) or self.tail
+
+        setattr(source, name, take)
+        source._process_buf = look
 
 
 def free_port(port: int) -> int:
@@ -232,6 +256,7 @@ class _Worker(QObject):
         self._answered = False                   # и ответило: оно не занято другим клиентом
         self._seen: dict = {}
         self._over = False
+        self.tap = Tap() if options is None and kind.startswith('com') else None
 
     @property
     def rate(self) -> float:
@@ -258,6 +283,8 @@ class _Worker(QObject):
         source = kind.source(self.cfg)
         source._queue = _Outlet(self._sink)
         source.set_error_callback(self._on_error)
+        if self.tap is not None:
+            self.tap.attach(source)
         self._reason = ''
         self._seen = {}
         self._count = self._counter(source)
@@ -550,6 +577,15 @@ class Acquisition(QObject):
     @property
     def errors(self) -> int:
         return self._worker.errors
+
+    @property
+    def tap(self) -> Tap | None:
+        return self._worker.tap
+
+    @property
+    def taken(self) -> int:
+        """Кадров принято без ошибок с последнего подключения."""
+        return getattr(self._worker.source, '_pkt_ok', 0)
 
     def peek(self):
         """Для проверки источника: каналы, последние значения, частота."""

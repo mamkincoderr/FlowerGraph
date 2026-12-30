@@ -7,18 +7,21 @@ from dataclasses import replace
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox,
-                               QStackedWidget, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QPushButton, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 from serial.tools import list_ports
 
 from core import timefmt
 from core.config import config
+from core.frames import Layout
 from core.i18n import count, tr
 from plugins import fg_net_source
 from plugins.com_cobs_source import DATA_FORMATS
 from plugins.virtual_generator import SAMPLE_RATES, WAVEFORM_KEYS, ChannelConfig, GeneratorConfig
 from ui.acquisition import KINDS, Acquisition, stored
 from ui.fetcher import Job
+from ui.frame_view import FramePicture, FrameTape
 from ui.icons import icon, set_icon
 from ui.theme import theme
 from ui.widgets import dim
@@ -345,12 +348,6 @@ class _PortPage(_Page):
         self._channels.setRange(0, 64)
         self._channels.setSpecialValueText(tr('Авто'))
         self._channels.valueChanged.connect(self.changed)
-        form = QFormLayout(self)
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setVerticalSpacing(theme.px(10))
-        form.addRow(tr('Порт'), self._port)
-        form.addRow(tr('Скорость, бод'), self._speed)
-        form.addRow(tr('Каналов'), self._channels)
         self._format = QComboBox()
         self._format.addItems(DATA_FORMATS)
         self._format.currentIndexChanged.connect(self.changed)
@@ -361,12 +358,61 @@ class _PortPage(_Page):
         self._crc = QCheckBox('CRC-16')
         for w in (self._has_count, self._crc):
             w.toggled.connect(self.changed)
+        fields = [(tr('Порт'), self._port), (tr('Скорость, бод'), self._speed), (tr('Каналов'), self._channels)]
         if kind != 'com_ascii':
-            form.addRow(tr('Тип чисел'), self._format)
-            if kind == 'com_mcobs':
-                form.addRow(tr('Отсчётов в пачке'), self._batch)
-            form.addRow('', self._has_count)
-            form.addRow('', self._crc)
+            fields.append((tr('Тип чисел'), self._format))
+        if kind == 'com_mcobs':
+            fields.append((tr('Отсчётов в пачке'), self._batch))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(theme.px(12))
+        grid.setVerticalSpacing(theme.px(10))
+        for i, (name, w) in enumerate(fields):
+            grid.addWidget(QLabel(name), i // 2, i % 2 * 2)
+            grid.addWidget(w, i // 2, i % 2 * 2 + 1)
+            grid.setColumnStretch(i % 2 * 2 + 1, 1)
+        self._picture = FramePicture()
+        self._tape = FrameTape()
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(theme.px(14))
+        box.addLayout(grid)
+        if kind != 'com_ascii':
+            flags = QHBoxLayout()
+            flags.setSpacing(theme.px(24))
+            flags.addWidget(self._has_count)
+            flags.addWidget(self._crc)
+            flags.addStretch(1)
+            box.addLayout(flags)
+        box.addWidget(self._picture)
+        box.addWidget(self._tape, 1)
+        self._tape.hide()
+        box.addStretch(0)
+        self.changed.connect(self._refresh)
+        for signal in (self._port.currentTextChanged, self._speed.currentTextChanged):
+            signal.connect(self._forget)
+
+    def _forget(self):
+        self._tape.clear()
+        self._tape.hide()
+
+    def _refresh(self):
+        """Уже принятые кадры сразу раскладываются по новым настройкам."""
+        if self._base is None:
+            return
+        cfg = self.config()
+        layout = Layout.of(self._kind, cfg)
+        self._tape.show_frames(layout)
+        self._picture.show_layout(layout, layout.found(self._tape.bodies), cfg.baudrate)
+
+    def show_frames(self, bodies: list, tail: bytes) -> str:
+        """Кадры идущей проверки. Ответ — подсказка, если настройки с ними расходятся."""
+        cfg = self.config()
+        layout = Layout.of(self._kind, cfg)
+        self._tape.show_frames(layout, bodies, tail)
+        if bodies or tail:
+            self._tape.show()
+        self._picture.show_layout(layout, layout.found(bodies), cfg.baudrate)
+        return layout.hint(bodies)
 
     def load(self, cfg):
         self._base = cfg
@@ -379,6 +425,7 @@ class _PortPage(_Page):
             self._crc.setChecked(cfg.use_crc)
         if self._kind == 'com_mcobs':
             self._batch.setValue(cfg.batch_size)
+        self._refresh()
 
     def config(self):
         try:
@@ -478,7 +525,8 @@ class SourceDialog(QDialog):
     def __init__(self, kind, cfg, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr('Источник данных'))
-        self.resize(theme.px(860), theme.px(640))
+        room = self.screen().availableSize()
+        self.resize(min(theme.px(860), room.width()), min(theme.px(680), room.height() - theme.px(40)))
         self._test: Acquisition | None = None
         self._old: list = []
         self._kinds = QListWidget()
@@ -549,16 +597,27 @@ class SourceDialog(QDialog):
 
     def _show_test(self):
         state, text = self._state
-        seen = self._test.peek()
-        if state in ('lost', 'error') and text:
+        seen, hint = self._test.peek(), ''
+        tap = self._test.tap
+        if tap is not None:
+            hint = self._pages.currentWidget().show_frames(list(tap.bodies), tap.tail)
+            if state == 'lost' and tap.tail and not tap.bodies:      # порт не молчит, но конца кадра в байтах нет
+                hint = tr('{}: данные не разобрать, проверьте скорость и протокол').format(self._test.cfg.port)
+        if hint:
+            self._answer.setText(hint)
+        elif state in ('lost', 'error') and text:
             self._answer.setText(text)
         elif seen is None:
             self._answer.setText(tr('Жду данные…'))
         else:
             channels, values, rate = seen
             head = count(len(channels), 'канал|канала|каналов', 'channel|channels')
-            some = ', '.join(f'{c.name} {timefmt.fmt_num(c.a * float(v) + c.b, 4)}{" " + c.unit if c.unit else ""}'
-                             for c, v in list(zip(channels, values))[:4])
+            if tap is not None:
+                some = tr('Принято {}, ошибок {}, потеряно {}').format(
+                    *(timefmt.fmt_num(x, 12) for x in (self._test.taken, self._test.errors, self._test.lost)))
+            else:
+                some = ', '.join(f'{c.name} {timefmt.fmt_num(c.a * float(v) + c.b, 4)}{" " + c.unit if c.unit else ""}'
+                                 for c, v in list(zip(channels, values))[:4])
             speed = f', {timefmt.fmt_rate(rate)}' if rate else ''
             self._answer.setText(f'{tr("Данные идут")}: {head}{speed}\n{some}')
 

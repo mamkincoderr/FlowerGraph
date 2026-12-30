@@ -7,7 +7,7 @@ import numpy as np
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
-    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QApplication
     from ui import render
 except ImportError:
     raise unittest.SkipTest('нужен PySide6')
@@ -21,7 +21,7 @@ H = 200
 class Render(Dir):
     @classmethod
     def setUpClass(cls):
-        cls.app = QGuiApplication.instance() or QGuiApplication([])
+        cls.app = QApplication.instance() or QApplication([])
 
     def picture(self, rec, t0, t1, width=1000, cols=(0,), **kw):
         step = (t1 - t0) / width

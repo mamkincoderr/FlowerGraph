@@ -1,8 +1,8 @@
-; Установщик FlowerGraph. Собирает install\build.bat, версию передаёт он же: /DAppVersion=0.8.0.1
+; Установщик FlowerGraph. Собирает install\build.bat, версию передаёт он же: /DAppVersion=1.0.1
 
 #define AppName      "FlowerGraph"
 #ifndef AppVersion
-  #define AppVersion "0.8.0.1"
+  #define AppVersion "1.0.1"
 #endif
 #define AppPublisher "FlowerGraph"
 #define AppURL       ""
