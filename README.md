@@ -88,7 +88,7 @@ flowchart LR
   R -->|питание, падение| C["Сбой или выключение"]
   C -->|следующий запуск собирает файл| E(["Готовая запись"])
   R -->|Стоп| E
-  E ~~~ X[" "]
+  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
   style X fill:none,stroke:none
 ```
 
@@ -185,7 +185,7 @@ flowchart LR
 flowchart LR
   A["отсчёты"] --> B["мин, макс, среднее и СКО каждых 64 отсчётов"] --> C["каждых 512"] --> D["каждых 4096 и так далее"]
   D -.-> E(["экран берёт подходящую ступень"])
-  E ~~~ X[" "]
+  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
   style X fill:none,stroke:none
 ```
 
@@ -290,7 +290,7 @@ flowchart LR
   R -->|power, crash| C["Crash or power loss"]
   C -->|repaired on the next start| E(["Finished recording"])
   R -->|Stop| E
-  E ~~~ X[" "]
+  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
   style X fill:none,stroke:none
 ```
 
@@ -386,7 +386,7 @@ input. The plot reads the file the same way during recording and afterwards.
 flowchart LR
   A["samples"] --> B["min, max, mean and deviation of every 64 samples"] --> C["of every 512"] --> D["of every 4096 and so on"]
   D -.-> E(["the screen takes the level it needs"])
-  E ~~~ X[" "]
+  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
   style X fill:none,stroke:none
 ```
 
@@ -489,7 +489,7 @@ flowchart LR
   R -->|断电或崩溃| C["崩溃或断电"]
   C -->|下次启动时修复| E(["完整的记录"])
   R -->|停止| E
-  E ~~~ X[" "]
+  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
   style X fill:none,stroke:none
 ```
 
@@ -584,7 +584,7 @@ flowchart LR
 flowchart LR
   A["采样点"] --> B["每 64 点的最小值、最大值、平均值和标准差"] --> C["每 512 点"] --> D["每 4096 点，依此类推"]
   D -.-> E(["屏幕选取合适的一级"])
-  E ~~~ X[" "]
+  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
   style X fill:none,stroke:none
 ```
 
