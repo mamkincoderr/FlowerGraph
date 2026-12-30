@@ -31,3 +31,9 @@ Thumbs.db
 
 # Номер сборки — создаётся FlowerGraph.spec
 build_number.txt
+
+# Рабочие файлы, только на диске
+/build_log.txt
+/install_log.txt
+/block_*.csv
+/CodeReview/
