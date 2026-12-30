@@ -2,11 +2,7 @@
 
 <img src="docs/img/hero.webp" width="100%" alt="FlowerGraph: самописец сигналов, signal recorder, 信号记录仪">
 
-<br><br>
-
 <a href="https://github.com/mamkincoderr/FlowerGraph/releases/latest"><img src="https://img.shields.io/badge/Скачать%20·%20Download%20·%20下载-Windows%20x64-5A5C8F?style=for-the-badge&labelColor=3F4163" height="36" alt="Скачать, Download, 下载"></a>
-
-<br>
 
 <a href="https://github.com/mamkincoderr/FlowerGraph/releases"><img src="https://img.shields.io/github/v/release/mamkincoderr/FlowerGraph?label=version&color=7F2F3F" alt="version"></a>
 <a href="https://github.com/mamkincoderr/FlowerGraph/releases"><img src="https://img.shields.io/github/downloads/mamkincoderr/FlowerGraph/total?color=B24A5E" alt="downloads"></a>
@@ -169,9 +165,9 @@ FlowerGraph.exe --record       сразу писать с последнего �
 ```python
 from core.recording import open_recording
 
-rec = open_recording('2026-12-29_11-32-59.fgd')      # остальные файлы записи найдутся сами
-t, y = rec.read(100, 110, ['U сети', 'I нагрузки'])    # с 100-й по 110-ю секунду
-print(rec.span(), [c.name for c in rec.channels])    # начало и конец, имена каналов
+rec = open_recording('2026-12-29_11-32-59.fgd')    # остальные файлы записи найдутся сами
+t, y = rec.read(100, 110, ['U сети', 'I нагрузки'])   # с 100-й по 110-ю секунду
+print(rec.span(), [c.name for c in rec.channels])  # начало и конец, имена каналов
 ```
 
 Нужны исходники и `numpy`, Qt не нужен. `read` кладёт участок в память целиком, поэтому сутки читайте кусками.
@@ -190,7 +186,7 @@ flowchart LR
 берёт данные из файла одинаково и на ходу, и после остановки.
 
 ```mermaid
-flowchart BT
+flowchart LR
   A["отсчёты"] --> B["мин, макс, среднее и СКО каждых 64 отсчётов"] --> C["каждых 512"] --> D["каждых 4096 и так далее"]
   D -.-> E(["экран берёт подходящую ступень"])
 ```
@@ -372,9 +368,9 @@ Frame formats with C code for CH32V303 / CH32V307:
 ```python
 from core.recording import open_recording
 
-rec = open_recording('2026-12-29_11-32-59.fgd')      # the other files are found automatically
-t, y = rec.read(100, 110, ['Mains U', 'Load I'])    # from second 100 to second 110
-print(rec.span(), [c.name for c in rec.channels])    # start and end, channel names
+rec = open_recording('2026-12-29_11-32-59.fgd')    # the other files are found automatically
+t, y = rec.read(100, 110, ['Mains U', 'Load I'])      # from second 100 to second 110
+print(rec.span(), [c.name for c in rec.channels])  # start and end, channel names
 ```
 
 You need the sources and `numpy`, but not Qt. `read` loads the whole range into memory, so read a day in pieces. For
@@ -393,7 +389,7 @@ Receiving, writing, drawing and calculations run in separate threads: a long cal
 input. The plot reads the file the same way during recording and afterwards.
 
 ```mermaid
-flowchart BT
+flowchart LR
   A["samples"] --> B["min, max, mean and deviation of every 64 samples"] --> C["of every 512"] --> D["of every 4096 and so on"]
   D -.-> E(["the screen takes the level it needs"])
 ```
@@ -572,9 +568,9 @@ FlowerGraph.exe --record          直接从上次的数据源开始记录
 ```python
 from core.recording import open_recording
 
-rec = open_recording('2026-12-29_11-32-59.fgd')      # 其余文件会自动找到
-t, y = rec.read(100, 110, ['Mains U', 'Load I'])    # 第 100 秒到第 110 秒
-print(rec.span(), [c.name for c in rec.channels])    # 起止时间和通道名称
+rec = open_recording('2026-12-29_11-32-59.fgd')    # 其余文件会自动找到
+t, y = rec.read(100, 110, ['Mains U', 'Load I'])      # 第 100 秒到第 110 秒
+print(rec.span(), [c.name for c in rec.channels])  # 起止时间和通道名称
 ```
 
 需要源代码和 `numpy`，不需要 Qt。`read` 会把整个区间读入内存，因此一整天的数据请分段读取。在 MATLAB 和 SciPy 中使用
@@ -593,7 +589,7 @@ flowchart LR
 同样的方式从文件中读取。
 
 ```mermaid
-flowchart BT
+flowchart LR
   A["采样点"] --> B["每 64 点的最小值、最大值、平均值和标准差"] --> C["每 512 点"] --> D["每 4096 点，依此类推"]
   D -.-> E(["屏幕选取合适的一级"])
 ```
