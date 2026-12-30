@@ -37,6 +37,7 @@ FlowerGraph записывает сигналы с микроконтролле�
 | | |
 |:--|:--|
 | **Источники** | COM-порт: ASCII, COBS, mCOBS. Wi-Fi: FG-NET (UDP). Генератор, чтобы попробовать без железа |
+| **Проверка источника** | До записи видны состав кадра, пришедшие байты, значения, ошибки и потери |
 | **Запись** | Все отсчёты попадают в файл. Во время записи доступна вся история, а не последние секунды |
 | **Графики** | Дорожка на единицу измерения, дорожка на канал, всё на одной шкале или наложением |
 | **Измерения** | Минимум, максимум, среднее, RMS, СКО, размах, частота и разность на выделенном участке |
@@ -141,7 +142,7 @@ FlowerGraph.exe запись.fgd     открыть файл
 FlowerGraph.exe --record       сразу писать с последнего источника
 ```
 
-Записи версий 0.6 и 0.7 открываются, сами файлы при этом не меняются. Сборки 0.8 под Linux пока нет, последняя —
+Записи версий 0.6 и 0.7 открываются, сами файлы при этом не меняются. Сборки 1.0 под Linux пока нет, последняя —
 [0.7.5.2](https://github.com/mamkincoderr/FlowerGraph/releases/tag/v0.7.5.2).
 
 ### Протоколы
@@ -153,8 +154,51 @@ FlowerGraph.exe --record       сразу писать с последнего �
 | **mCOBS** | несколько отсчётов в одном кадре | нужна частота выше |
 | **FG-NET** | UDP по Wi-Fi | устройство без провода |
 
+**ASCII.** Кадр собирает одна строка `printf`, значения от −9999,9 до 9999,9:
+
+```c
+printf("%07.1f %07.1f %07.1f \r", u, i, t);
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-ascii_ru_dark.webp">
+  <img src="docs/img/frame-ascii_ru_light.webp" width="620" alt="Кадр ASCII: три канала по 8 символов и CR">
+</picture>
+
+**COBS.** Числа двоичные. По COUNT видны потерянные кадры, по CRC-16 — испорченные:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-cobs_ru_dark.webp">
+  <img src="docs/img/frame-cobs_ru_light.webp" width="620" alt="Кадр COBS: код COBS, COUNT, три канала int16, CRC-16, байт 0x00">
+</picture>
+
+**mCOBS.** Несколько отсчётов с общими COUNT и CRC-16. В этом примере порт на той же скорости передаёт в полтора раза больше отсчётов:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-mcobs_ru_dark.webp">
+  <img src="docs/img/frame-mcobs_ru_light.webp" width="620" alt="Кадр mCOBS: четыре отсчёта по три канала с общими COUNT и CRC-16">
+</picture>
+
 Описание кадров и код на C для CH32V303 / CH32V307: **[FlowerGraph_Protocols.md](install/FlowerGraph_Protocols.md)**.
 Протоколы с версии 0.7 не менялись, прошивки переделывать не нужно.
+
+### Проверка источника
+
+Кнопка «Проверить» в окне источника показывает принятые кадры ещё до записи: байты каждого поля и под ними значение.
+Цвета те же, что на рисунке кадра и потом на графике.
+
+<table>
+<tr><th width="50%">Настройки подошли</th><th width="50%">Забыты COUNT и CRC-16</th></tr>
+<tr><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/check_ru_dark.webp">
+  <img src="docs/img/check_ru_light.webp" width="100%" alt="Окно источника: принятые кадры COBS байтами и значениями">
+</picture></td><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/wrong_ru_dark.webp">
+  <img src="docs/img/wrong_ru_light.webp" width="100%" alt="Окно источника подсказывает, что в кадрах есть COUNT и CRC-16">
+</picture></td></tr>
+</table>
+
+У ошибочного кадра написано, что в нём не так. Если поменять тип чисел или флажки, те же кадры сразу разложатся заново.
 
 ### Чтение из Python
 
@@ -205,7 +249,7 @@ flowchart LR
 | Программа убита во время записи | запись восстановлена |
 | Запись из 600 файлов | открывается за 0,5 с |
 
-Размер зависит от сигнала: шум сжимается хуже. Приём с COM-порта в 0.8 проверен через виртуальный порт, на настоящем
+Размер зависит от сигнала: шум сжимается хуже. Приём с COM-порта проверен через виртуальный порт, на настоящем
 кабеле в Windows — ещё нет. Если что-то не так, напишите в [Issues](https://github.com/mamkincoderr/FlowerGraph/issues).
 
 ### Сборка
@@ -238,6 +282,7 @@ the spike at 14:37:21. The signals in the pictures are synthetic.</sub>
 | | |
 |:--|:--|
 | **Sources** | Serial port: ASCII, COBS, mCOBS. Wi-Fi: FG-NET (UDP). A generator to try it without hardware |
+| **Source test** | Before recording you see the frame layout, the bytes received, the values, errors and losses |
 | **Recording** | Every sample goes to the file. The whole history is available while recording, not just the last seconds |
 | **Plots** | A lane per unit, a lane per channel, one common scale, or overlay |
 | **Measurements** | Min, max, mean, RMS, standard deviation, peak-to-peak, frequency and difference over a selected range |
@@ -342,7 +387,7 @@ FlowerGraph.exe recording.fgd     open a file
 FlowerGraph.exe --record          start recording from the last source
 ```
 
-Recordings made by versions 0.6 and 0.7 open as they are and are not modified. There is no Linux build of 0.8 yet, the
+Recordings made by versions 0.6 and 0.7 open as they are and are not modified. There is no Linux build of 1.0 yet, the
 latest one is [0.7.5.2](https://github.com/mamkincoderr/FlowerGraph/releases/tag/v0.7.5.2).
 
 ### Protocols
@@ -354,8 +399,52 @@ latest one is [0.7.5.2](https://github.com/mamkincoderr/FlowerGraph/releases/tag
 | **mCOBS** | several samples in one frame | higher sample rates |
 | **FG-NET** | UDP over Wi-Fi | a device without a cable |
 
+**ASCII.** One `printf` line makes the frame, values from −9999.9 to 9999.9:
+
+```c
+printf("%07.1f %07.1f %07.1f \r", u, i, t);
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-ascii_en_dark.webp">
+  <img src="docs/img/frame-ascii_en_light.webp" width="620" alt="ASCII frame: three channels of 8 characters and CR">
+</picture>
+
+**COBS.** Binary numbers. COUNT reveals lost frames, CRC-16 reveals damaged ones:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-cobs_en_dark.webp">
+  <img src="docs/img/frame-cobs_en_light.webp" width="620" alt="COBS frame: COBS code, COUNT, three int16 channels, CRC-16, byte 0x00">
+</picture>
+
+**mCOBS.** Several samples share one COUNT and one CRC-16. In this example the same baud rate carries 1.5 times as many samples per second:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-mcobs_en_dark.webp">
+  <img src="docs/img/frame-mcobs_en_light.webp" width="620" alt="mCOBS frame: four samples of three channels with shared COUNT and CRC-16">
+</picture>
+
 Frame formats with C code for CH32V303 / CH32V307:
 **[FlowerGraph_Protocols.md](install/FlowerGraph_Protocols.md)** (in Russian). The protocols have not changed since 0.7.
+
+### Source test
+
+The Test button in the source window shows received frames before you start recording: the bytes of every field and the
+value below them. The colors match the frame picture and, later, the plot.
+
+<table>
+<tr><th width="50%">Settings are right</th><th width="50%">COUNT and CRC-16 forgotten</th></tr>
+<tr><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/check_en_dark.webp">
+  <img src="docs/img/check_en_light.webp" width="100%" alt="Source window: received COBS frames as bytes and values">
+</picture></td><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/wrong_en_dark.webp">
+  <img src="docs/img/wrong_en_light.webp" width="100%" alt="Source window tells that the frames contain COUNT and CRC-16">
+</picture></td></tr>
+</table>
+
+A bad frame says what is wrong with it. Change the number type or the check boxes, and the same frames are decoded again
+at once.
 
 ### Reading from Python
 
@@ -406,7 +495,7 @@ An `.fgd` file is a plain SQLite database. Samples are compressed without loss, 
 | Program killed while recording | recording repaired |
 | Recording of 600 files | opens in 0.5 s |
 
-The size depends on the signal: noise compresses worse. In 0.8 the serial input was tested through a virtual port and not
+The size depends on the signal: noise compresses worse. The serial input was tested through a virtual port and not
 yet with a real cable on Windows. If something is wrong, please open an [issue](https://github.com/mamkincoderr/FlowerGraph/issues).
 
 ### Building
@@ -439,6 +528,7 @@ FlowerGraph 记录来自单片机的信号，并实时显示波形。数据通�
 | | |
 |:--|:--|
 | **数据源** | 串口：ASCII、COBS、mCOBS。Wi-Fi：FG-NET（UDP）。内置信号发生器，无需硬件即可试用 |
+| **数据源测试** | 开始记录前即可看到帧结构、收到的字节、数值、错误和丢包 |
 | **记录** | 所有采样点都写入文件。记录过程中可查看全部历史，而不只是最近几秒 |
 | **波形** | 按单位分栏、按通道分栏、共用刻度或叠加显示 |
 | **测量** | 所选区间的最小值、最大值、平均值、有效值、标准差、峰峰值、频率和差值 |
@@ -540,7 +630,7 @@ FlowerGraph.exe recording.fgd     打开文件
 FlowerGraph.exe --record          直接从上次的数据源开始记录
 ```
 
-0.6 和 0.7 版本的记录可以直接打开，原文件不会被修改。0.8 暂时没有 Linux 版本，最新的 Linux 版本是
+0.6 和 0.7 版本的记录可以直接打开，原文件不会被修改。1.0 暂时没有 Linux 版本，最新的 Linux 版本是
 [0.7.5.2](https://github.com/mamkincoderr/FlowerGraph/releases/tag/v0.7.5.2)。
 
 ### 协议
@@ -552,8 +642,50 @@ FlowerGraph.exe --record          直接从上次的数据源开始记录
 | **mCOBS** | 一帧包含多个采样点 | 需要更高的采样率 |
 | **FG-NET** | 基于 Wi-Fi 的 UDP | 无线设备 |
 
+**ASCII。** 一行 `printf` 即可生成一帧，数值范围 −9999.9 到 9999.9：
+
+```c
+printf("%07.1f %07.1f %07.1f \r", u, i, t);
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-ascii_en_dark.webp">
+  <img src="docs/img/frame-ascii_en_light.webp" width="620" alt="ASCII 帧：三个通道，每个 8 个字符，结尾 CR">
+</picture>
+
+**COBS。** 数据为二进制。COUNT 用于发现丢帧，CRC-16 用于发现损坏的帧：
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-cobs_en_dark.webp">
+  <img src="docs/img/frame-cobs_en_light.webp" width="620" alt="COBS 帧：COBS 码、COUNT、三个 int16 通道、CRC-16、字节 0x00">
+</picture>
+
+**mCOBS。** 多个采样点共用一个 COUNT 和一个 CRC-16，本例中相同波特率下每秒采样数提高到 1.5 倍：
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-mcobs_en_dark.webp">
+  <img src="docs/img/frame-mcobs_en_light.webp" width="620" alt="mCOBS 帧：四个采样点，每个三个通道，共用 COUNT 和 CRC-16">
+</picture>
+
 帧格式说明和 CH32V303 / CH32V307 的 C 代码：**[FlowerGraph_Protocols.md](install/FlowerGraph_Protocols.md)**（俄语）。
 协议自 0.7 版起没有变化。
+
+### 数据源测试
+
+数据源窗口中的 Test 按钮在开始记录之前就能显示收到的帧：每个字段的字节，下方是对应的数值。颜色与帧结构图以及之后的曲线一致。
+
+<table>
+<tr><th width="50%">设置正确</th><th width="50%">漏选 COUNT 和 CRC-16</th></tr>
+<tr><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/check_en_dark.webp">
+  <img src="docs/img/check_en_light.webp" width="100%" alt="数据源窗口：以字节和数值显示收到的 COBS 帧">
+</picture></td><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/wrong_en_dark.webp">
+  <img src="docs/img/wrong_en_light.webp" width="100%" alt="数据源窗口提示帧中含有 COUNT 和 CRC-16">
+</picture></td></tr>
+</table>
+
+出错的帧会注明错误原因。更改数据类型或勾选项后，同一批帧会立即重新解析。
 
 ### 用 Python 读取
 
@@ -604,7 +736,7 @@ flowchart LR
 | 记录过程中强制结束程序 | 记录已修复 |
 | 由 600 个文件组成的记录 | 0.5 秒内打开 |
 
-文件大小取决于信号：噪声的压缩率较低。0.8 版的串口接收通过虚拟串口测试过，尚未在 Windows 上用真实线缆测试。如发现问题，
+文件大小取决于信号：噪声的压缩率较低。串口接收通过虚拟串口测试过，尚未在 Windows 上用真实线缆测试。如发现问题，
 请提交 [Issue](https://github.com/mamkincoderr/FlowerGraph/issues)。
 
 ### 构建
