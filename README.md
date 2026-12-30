@@ -88,8 +88,8 @@ flowchart LR
   R -->|питание, падение| C["Сбой или выключение"]
   C -->|следующий запуск собирает файл| E(["Готовая запись"])
   R -->|Стоп| E
-  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-  style X fill:none,stroke:none
+  E ~~~ X["xxxxxxxxxxxx"]
+  style X fill:none,stroke:none,color:transparent
 ```
 
 Файлы лежат в `Документы\FlowerGraph`. Папку, длину файла, срок хранения и усреднение меняют в настройках.
@@ -185,8 +185,8 @@ flowchart LR
 flowchart LR
   A["отсчёты"] --> B["мин, макс, среднее и СКО каждых 64 отсчётов"] --> C["каждых 512"] --> D["каждых 4096 и так далее"]
   D -.-> E(["экран берёт подходящую ступень"])
-  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-  style X fill:none,stroke:none
+  E ~~~ X["xxxxxxxxxxxx"]
+  style X fill:none,stroke:none,color:transparent
 ```
 
 Рядом с отсчётами в файле лежит пирамида: каждая следующая ступень в 8 раз крупнее. На экран попадает ступень под
@@ -290,8 +290,8 @@ flowchart LR
   R -->|power, crash| C["Crash or power loss"]
   C -->|repaired on the next start| E(["Finished recording"])
   R -->|Stop| E
-  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-  style X fill:none,stroke:none
+  E ~~~ X["xxxxxxxxxxxx"]
+  style X fill:none,stroke:none,color:transparent
 ```
 
 Files are stored in `Documents\FlowerGraph`. The folder, file length, retention and averaging are in the settings.
@@ -386,8 +386,8 @@ input. The plot reads the file the same way during recording and afterwards.
 flowchart LR
   A["samples"] --> B["min, max, mean and deviation of every 64 samples"] --> C["of every 512"] --> D["of every 4096 and so on"]
   D -.-> E(["the screen takes the level it needs"])
-  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-  style X fill:none,stroke:none
+  E ~~~ X["xxxxxxxxxxxx"]
+  style X fill:none,stroke:none,color:transparent
 ```
 
 A pyramid is stored next to the samples: each level is 8 times coarser than the one below. The screen takes the level that
@@ -489,8 +489,8 @@ flowchart LR
   R -->|断电或崩溃| C["崩溃或断电"]
   C -->|下次启动时修复| E(["完整的记录"])
   R -->|停止| E
-  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-  style X fill:none,stroke:none
+  E ~~~ X["xxxxxxxxxxxx"]
+  style X fill:none,stroke:none,color:transparent
 ```
 
 文件保存在 `Documents\FlowerGraph`。文件夹、单个文件时长、保留期限和平均方式可在设置中修改。所有记录都在同一个列表中：
@@ -584,8 +584,8 @@ flowchart LR
 flowchart LR
   A["采样点"] --> B["每 64 点的最小值、最大值、平均值和标准差"] --> C["每 512 点"] --> D["每 4096 点，依此类推"]
   D -.-> E(["屏幕选取合适的一级"])
-  E ~~~ X["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;"]
-  style X fill:none,stroke:none
+  E ~~~ X["xxxxxxxxxxxx"]
+  style X fill:none,stroke:none,color:transparent
 ```
 
 文件中除了采样点还保存了金字塔，每一级比下一级粗 8 倍。屏幕根据缩放比例选取合适的一级，因此绘制一整天与绘制一秒所需的时间
