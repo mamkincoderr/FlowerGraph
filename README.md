@@ -82,18 +82,14 @@ FlowerGraph записывает сигналы с микроконтролле�
 - Компьютер во время записи не засыпает. Окно можно убрать, запись продолжится в фоне.
 
 ```mermaid
-stateDiagram-v2
-  direction LR
-  state "Запись" as R
-  state "Связь пропала" as L
-  state "Сбой или выключение" as C
-  state "Готовая запись" as E
-  [*] --> R
-  R --> L: нет данных
-  L --> R: подключилась сама, разрыв отмечен
-  R --> C: питание, падение
-  C --> E: следующий запуск собирает файл
-  R --> E: Стоп
+flowchart LR
+  R(["Запись"]) -->|нет данных| L["Связь пропала"]
+  L -->|подключилась сама, разрыв отмечен| R
+  R -->|питание, падение| C["Сбой или выключение"]
+  C -->|следующий запуск собирает файл| E(["Готовая запись"])
+  R -->|Стоп| E
+  E ~~~ X[" "]
+  style X fill:none,stroke:none
 ```
 
 Файлы лежат в `Документы\FlowerGraph`. Папку, длину файла, срок хранения и усреднение меняют в настройках.
@@ -165,9 +161,9 @@ FlowerGraph.exe --record       сразу писать с последнего �
 ```python
 from core.recording import open_recording
 
-rec = open_recording('2026-12-29_11-32-59.fgd')    # остальные файлы записи найдутся сами
-t, y = rec.read(100, 110, ['U сети', 'I нагрузки'])   # с 100-й по 110-ю секунду
-print(rec.span(), [c.name for c in rec.channels])  # начало и конец, имена каналов
+rec = open_recording('2026-12-29_11-32-59.fgd')      # остальные файлы записи найдутся сами
+t, y = rec.read(100, 110, ['U сети', 'I нагрузки'])  # с 100-й по 110-ю секунду
+print(rec.span(), [c.name for c in rec.channels])    # начало и конец, имена каналов
 ```
 
 Нужны исходники и `numpy`, Qt не нужен. `read` кладёт участок в память целиком, поэтому сутки читайте кусками.
@@ -189,6 +185,8 @@ flowchart LR
 flowchart LR
   A["отсчёты"] --> B["мин, макс, среднее и СКО каждых 64 отсчётов"] --> C["каждых 512"] --> D["каждых 4096 и так далее"]
   D -.-> E(["экран берёт подходящую ступень"])
+  E ~~~ X[" "]
+  style X fill:none,stroke:none
 ```
 
 Рядом с отсчётами в файле лежит пирамида: каждая следующая ступень в 8 раз крупнее. На экран попадает ступень под
@@ -286,18 +284,14 @@ the screen.
 - The computer does not go to sleep while recording. The window can be hidden, recording goes on in the background.
 
 ```mermaid
-stateDiagram-v2
-  direction LR
-  state "Recording" as R
-  state "Connection lost" as L
-  state "Crash or power loss" as C
-  state "Finished recording" as E
-  [*] --> R
-  R --> L: no data
-  L --> R: reconnected, gap marked
-  R --> C: power, crash
-  C --> E: repaired on the next start
-  R --> E: Stop
+flowchart LR
+  R(["Recording"]) -->|no data| L["Connection lost"]
+  L -->|reconnected, gap marked| R
+  R -->|power, crash| C["Crash or power loss"]
+  C -->|repaired on the next start| E(["Finished recording"])
+  R -->|Stop| E
+  E ~~~ X[" "]
+  style X fill:none,stroke:none
 ```
 
 Files are stored in `Documents\FlowerGraph`. The folder, file length, retention and averaging are in the settings.
@@ -368,9 +362,9 @@ Frame formats with C code for CH32V303 / CH32V307:
 ```python
 from core.recording import open_recording
 
-rec = open_recording('2026-12-29_11-32-59.fgd')    # the other files are found automatically
-t, y = rec.read(100, 110, ['Mains U', 'Load I'])      # from second 100 to second 110
-print(rec.span(), [c.name for c in rec.channels])  # start and end, channel names
+rec = open_recording('2026-12-29_11-32-59.fgd')      # the other files are found automatically
+t, y = rec.read(100, 110, ['Mains U', 'Load I'])     # from second 100 to second 110
+print(rec.span(), [c.name for c in rec.channels])    # start and end, channel names
 ```
 
 You need the sources and `numpy`, but not Qt. `read` loads the whole range into memory, so read a day in pieces. For
@@ -392,6 +386,8 @@ input. The plot reads the file the same way during recording and afterwards.
 flowchart LR
   A["samples"] --> B["min, max, mean and deviation of every 64 samples"] --> C["of every 512"] --> D["of every 4096 and so on"]
   D -.-> E(["the screen takes the level it needs"])
+  E ~~~ X[" "]
+  style X fill:none,stroke:none
 ```
 
 A pyramid is stored next to the samples: each level is 8 times coarser than the one below. The screen takes the level that
@@ -487,18 +483,14 @@ FlowerGraph 记录来自单片机的信号，并实时显示波形。数据通�
 - 记录期间电脑不会进入睡眠。窗口可以隐藏，记录在后台继续。
 
 ```mermaid
-stateDiagram-v2
-  direction LR
-  state "记录中" as R
-  state "连接中断" as L
-  state "崩溃或断电" as C
-  state "完整的记录" as E
-  [*] --> R
-  R --> L: 没有数据
-  L --> R: 自动重连并标出中断
-  R --> C: 断电或崩溃
-  C --> E: 下次启动时修复
-  R --> E: 停止
+flowchart LR
+  R(["记录中"]) -->|没有数据| L["连接中断"]
+  L -->|自动重连并标出中断| R
+  R -->|断电或崩溃| C["崩溃或断电"]
+  C -->|下次启动时修复| E(["完整的记录"])
+  R -->|停止| E
+  E ~~~ X[" "]
+  style X fill:none,stroke:none
 ```
 
 文件保存在 `Documents\FlowerGraph`。文件夹、单个文件时长、保留期限和平均方式可在设置中修改。所有记录都在同一个列表中：
@@ -568,9 +560,9 @@ FlowerGraph.exe --record          直接从上次的数据源开始记录
 ```python
 from core.recording import open_recording
 
-rec = open_recording('2026-12-29_11-32-59.fgd')    # 其余文件会自动找到
-t, y = rec.read(100, 110, ['Mains U', 'Load I'])      # 第 100 秒到第 110 秒
-print(rec.span(), [c.name for c in rec.channels])  # 起止时间和通道名称
+rec = open_recording('2026-12-29_11-32-59.fgd')      # 其余文件会自动找到
+t, y = rec.read(100, 110, ['Mains U', 'Load I'])     # 第 100 秒到第 110 秒
+print(rec.span(), [c.name for c in rec.channels])    # 起止时间和通道名称
 ```
 
 需要源代码和 `numpy`，不需要 Qt。`read` 会把整个区间读入内存，因此一整天的数据请分段读取。在 MATLAB 和 SciPy 中使用
@@ -592,6 +584,8 @@ flowchart LR
 flowchart LR
   A["采样点"] --> B["每 64 点的最小值、最大值、平均值和标准差"] --> C["每 512 点"] --> D["每 4096 点，依此类推"]
   D -.-> E(["屏幕选取合适的一级"])
+  E ~~~ X[" "]
+  style X fill:none,stroke:none
 ```
 
 文件中除了采样点还保存了金字塔，每一级比下一级粗 8 倍。屏幕根据缩放比例选取合适的一级，因此绘制一整天与绘制一秒所需的时间
